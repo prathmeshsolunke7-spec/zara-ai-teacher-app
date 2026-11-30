@@ -73,7 +73,7 @@ function buildImageUrl(prompt: string): string {
   const enhanced = prompt + ', high quality, detailed, realistic, product photography, studio lighting';
   const encoded = encodeURIComponent(enhanced);
   const seed = Math.floor(Math.random() * 1_000_000);
-  return `https://image.pollinations.ai/prompt/${encoded}?width=768&height=768&seed=${seed}&nologo=true&model=turbo`;
+  return `https://image.pollinations.ai/prompt/${encoded}?width=768&height=768&seed=${seed}&nologo=true&model=flux`;
 }
 
 // For "how X is made" we derive a good photo prompt from the subject.
