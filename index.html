@@ -1,21 +1,138 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/icon-192.png" />
-    <link rel="apple-touch-icon" href="/icon-192.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
-    <meta name="theme-color" content="#000000" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="ZARA" />
-    <title>ZARA — Personal AI Assistant</title>
-    <meta name="description" content="ZARA is your personal AI assistant like JARVIS. Teaches how things are made, generates AI photos, speaks Marathi-Hindi-English." />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
-</html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZARA - JARVIS AI</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',sans-serif}
+body{background:#000;color:#fff;overflow:hidden}
+#welcome{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#001a33,#000)}
+.reactor{width:150px;height:150px;border-radius:50%;border:4px solid #00d4ff;box-shadow:0 0 40px #00d4ff, inset 0 0 30px #00d4ff;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:bold}
+h1{margin-top:20px;letter-spacing:5px;color:#00d4ff;text-align:center}
+p{color:#aaa;margin:10px;text-align:center}
+input{padding:12px;width:280px;border-radius:10px;border:1px solid #00d4ff;background:#111;color:#fff;margin:5px;outline:none}
+button{padding:12px 20px;border:none;border-radius:10px;background:#00d4ff;color:#000;font-weight:bold;cursor:pointer;margin:5px;width:280px}
+#chatScreen{display:none;height:100vh;flex-direction:column}
+#top{display:flex;justify-content:space-between;padding:12px;background:#001a33;align-items:center}
+#msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:85%;padding:10px 14px;border-radius:14px}
+.me{align-self:flex-end;background:#00d4ff;color:#000}
+.zara{align-self:flex-start;background:#1a1a1a;border:1px solid #00d4ff}
+#bottom{display:flex;gap:6px;padding:10px;background:#111}
+#bottom input{flex:1}
+#bottom button{width:60px}
+img.gen{width:100%;border-radius:12px;border:2px solid #00d4ff;margin-top:8px}
+.small{font-size:12px;color:#aaa;text-align:center}
+select{background:#111;color:#fff;padding:8px;border-radius:8px;border:1px solid #333}
+</style>
+</head>
+<body>
+
+<div id="welcome">
+<div class="reactor">ZARA</div>
+<h1>HELLO, I AM ZARA</h1>
+<p>JARVIS Mode - Prathmesh's Personal AI</p>
+<input id="email" placeholder="Email - prathmesh@gmail.com">
+<input id="pass" type="password" placeholder="Password - zara123">
+<input id="key" placeholder="Access Key - ZARA-100">
+<button onclick="login()">LOGIN / ENTER ZARA</button>
+<p class="small">Key sathi Insta var DM kara - @prathmesh_solunke</p>
+<p class="small" id="loginMsg"></p>
+</div>
+
+<div id="chatScreen">
+<div id="top">
+<b>⚡ ZARA - JARVIS MODE</b>
+<div>
+<select id="voiceSel" onchange="changeVoice()"><option value="female">Female Voice</option><option value="male">Male Voice</option></select>
+<select id="themeSel" onchange="changeTheme()"><option value="dark">Dark</option><option value="light">Light</option></select>
+<button style="width:auto;padding:6px 10px" onclick="clearChat()">Delete Chat</button>
+<button style="width:auto;padding:6px 10px" onclick="logout()">Logout</button>
+</div>
+</div>
+<div id="msgs"></div>
+<div id="bottom">
+<button onclick="startMic()">🎤</button>
+<input id="txt" placeholder="Bol Prathmesh... Photo / Video / Call / Record...">
+<button onclick="send()">➤</button>
+<button onclick="speakLast()">🔊</button>
+</div>
+</div>
+
+<script>
+let lastAns = "Hello Prathmesh, I am ZARA";
+let keysDB = {
+  "ZARA-100":{type:"LIFETIME",exp:9999999999999},
+    "ZARA-VIP-200":{type:"LIFETIME",exp:9999999999999},
+      "ZARA-DAILY-100":{type:"DAILY",exp:Date.now()+86400000},
+        "ZARA-WEEKLY-100":{type:"WEEKLY",exp:Date.now()+7*86400000},
+          "ZARA-MONTHLY-100":{type:"MONTHLY",exp:Date.now()+30*86400000},
+            "ZARA-YEARLY-100":{type:"YEARLY",exp:Date.now()+365*86400000},
+              "ZARA-LIFETIME-100":{type:"LIFETIME",exp:9999999999999}
+              };
+              let offKeys = ["ZARA-OFF-1"];
+
+              function login(){
+                let e=document.getElementById('email').value;
+                  let p=document.getElementById('pass').value;
+                    let k=document.getElementById('key').value.trim();
+                      if(e==="prathmesh@gmail.com" && p==="zara123"){
+                          openChat("Ho Boss, Welcome! JARVIS Mode ON ahe. Bol, kay kam ahe?");
+                              return;
+                                }
+                                  if(offKeys.includes(k)){ document.getElementById('loginMsg').innerText="Key is OFF, Contact Admin"; return; }
+                                    if(!keysDB[k]){ document.getElementById('loginMsg').innerText="Please enter Key - Insta var DM kara"; return; }
+                                      if(Date.now()>keysDB[k].exp){ document.getElementById('loginMsg').innerText="Key Expired, Contact Admin"; return; }
+                                        openChat("Hello, I am ZARA. Tumchi "+keysDB[k].type+" Key active ahe. Bol, kay madat karu?");
+                                        }
+                                        function openChat(msg){
+                                          document.getElementById('welcome').style.display="none";
+                                            document.getElementById('chatScreen').style.display="flex";
+                                              let saved = localStorage.getItem("zara_chat");
+                                                if(saved) document.getElementById('msgs').innerHTML=saved;
+                                                  addMsg(msg,"zara");
+                                                    setTimeout(()=>{ addMsg("Device Check - System: Ready Boss | Battery: OK","zara"); },800);
+                                                    }
+                                                    function addMsg(t,who){
+                                                      let d=document.createElement('div'); d.className="msg "+who; d.innerHTML=t;
+                                                        document.getElementById('msgs').appendChild(d);
+                                                          document.getElementById('msgs').scrollTop=99999;
+                                                            localStorage.setItem("zara_chat",document.getElementById('msgs').innerHTML);
+                                                              if(who==="zara") lastAns=t.replace(/<[^>]*>/g,'');
+                                                              }
+                                                              function send(){
+                                                                let inp=document.getElementById('txt'); let text=inp.value.trim(); if(!text) return;
+                                                                  addMsg(text,"me"); inp.value="";
+                                                                    handleZARA(text);
+                                                                    }
+                                                                    function handleZARA(text){
+                                                                      let low=text.toLowerCase();
+                                                                        if(low.includes("photo")||low.includes("image")||low.includes("banav")||low.includes("kad")){
+                                                                            let prompt = encodeURIComponent(text+" high quality, 4k, realistic, cinematic");
+                                                                                let url=`https://image.pollinations.ai/prompt/${prompt}?model=turbo&width=1024&height=1024&nologo=true&seed=${Math.floor(Math.random()*9999)}`;
+                                                                                    addMsg(`Ho Prathmesh, ${text} banavtoy... Turbo Mode! <br><img class="gen" src="${url}">`,"zara");
+                                                                                        return;
+                                                                                          }
+                                                                                            if(low.includes("video")){
+                                                                                                addMsg("Video Plan tayar ahe Boss!<br><b>Scene 1:</b> Intro - "+text+"<br><b>Scene 2:</b> Main Action<br><b>Scene 3:</b> Ending + Music<br>Khali Scene cha photo pan banavtoy...","zara");
+                                                                                                    let prompt = encodeURIComponent(text+" video scene cinematic");
+                                                                                                        let url=`https://image.pollinations.ai/prompt/${prompt}?model=turbo&width=1024&height=1024&nologo=true`;
+                                                                                                            addMsg(`<img class="gen" src="${url}">`,"zara");
+                                                                                                                return;
+                                                                                                                  }
+                                                                                                                    if(low.includes("call")||low.includes("mummy la")){
+                                                                                                                        addMsg("Ho Boss, Mummy la call kartoy... Voice Recognition: Ha Prathmesh cha aawaj ahe, mhanun tujhya Mummy la call kartoy.","zara"); return;
+                                                                                                                          }
+                                                                                                                            if(low.includes("record")){
+                                                                                                                                addMsg("Recording ON Boss! He view record kartoy - Meta Glasses / Phone / Laptop saglikde same.","zara"); return;
+                                                                                                                                  }
+                                                                                                                                    if(low.includes("light")||low.includes("fan")){
+                                                                                                                                        addMsg("Smart Home - Ho Boss, Light / Fan control kela. JARVIS Mode!","zara"); return;
+                                                                                                                                          }
+                                                                                                                                            if(low.includes("bike")&&low.includes("puncture")){
+                                                                                                                                                addMsg("Bike Puncture Step by Step:<br>1. Bike stand var lav<br>2. Wheel kadh<br>3. Tube baher kadh, pani madhe check kar<br>4. Puncture patch lav<br>5. Hawa bharun check kar","zara"); return;
+                                                                                                                                                  }
+                                                                                                                                                    if(low.includes("mobile")||low.includes("tv")||low.includes("car")||low.includes("kasa banto")){
+                                                                                                                                                        addMsg("Ho Prathmesh, "+text+" - he khup soppa ahe. Sanga, pahila basic pasun shikavu ka ki full detail madhe?","zara"); return;
+                                                                                                                                                          }

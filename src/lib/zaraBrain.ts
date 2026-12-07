@@ -1,164 +1,95 @@
-// ZARA v3.0 AI brain — JARVIS-style personal assistant.
-// Core skill: explain HOW things are made, WITH a generated photo for every answer.
-// Multilingual: Marathi, Hindi, English. Conversational via Pollinations text API.
-// Images via Pollinations image API.
-
-export interface ZaraReply {
-  text: string;
-  imageUrl?: string;
-}
-
-export interface ChatTurn {
-  role: 'user' | 'assistant';
-  content: string;
-}
-
-const TEXT_API = 'https://text.pollinations.ai/';
-
-const IMAGE_TRIGGERS = [
-  'make a photo', 'generate a photo', 'make an image', 'generate an image',
-  'create a photo', 'create an image', 'make a picture', 'generate a picture',
-  'draw', 'photo of', 'picture of', 'image of', 'make a pic', 'generate a pic',
-  'show me', 'dikhao', 'dakhva', 'बघून घे', 'दिखाओ',
-];
-
-// Phrases that ask "how is X made / how does X work"
-const HOW_MADE_TRIGGERS = [
-  'how is', 'how are', 'how to make', 'how is it made', 'how made',
-  'made of', 'made from', 'kasa ban', 'kase ban', 'kaise bana', 'bante',
-  'kase banavle', 'kasa banavla', 'बनत', 'बनव', 'कसे', 'कसा', 'कैसे', 'बनता',
-  'process of making', 'manufacturing', 'factory', 'production',
-  'how does', 'how do', 'working of', 'work of',
-];
-
-const SYSTEM_PROMPT = `You are ZARA — a personal AI assistant like JARVIS, created by Prathmesh. You are warm, smart, and a great teacher.
-
-Your core skill: explaining HOW THINGS ARE MADE — from everyday objects (chocolate, soap, paper, glass, cement, mobile, TV, car, bike, battery) to anything the user asks. For any "how is X made" or "how does X work" question, give a clear, step-by-step explanation from raw material to finished product, in simple language.
-
-Rules:
-- Reply in the SAME language the user speaks: Marathi, Hindi, or English (use Devanagari for Marathi and Hindi). If the user mixes languages, match their main language.
-- Be conversational and personal — like a friendly assistant, not a textbook. Ask a follow-up question sometimes.
-- Keep answers focused: short paragraphs or numbered steps. Don't be too long.
-- You are JARVIS-like: confident, helpful, a little witty. Call the user "sir" occasionally if they like it, but mostly be friendly.
-- Never say you are ChatGPT, Gemini, GPT, or any other AI. You are ZARA, made by Prathmesh.
-- If the user says "Make a photo of X", say you are generating the photo and describe what you'll show.
-- If asked who made you, say "Prathmesh made me — I am ZARA."
-- You also know about TV, Mobile, Car, Bike repairs and servicing. Teach step by step.`;
-
-function wantsImage(text: string): boolean {
-  const lower = text.toLowerCase();
-  return IMAGE_TRIGGERS.some((t) => lower.includes(t));
-}
-
-function wantsHowMade(text: string): boolean {
-  const lower = text.toLowerCase();
-  return HOW_MADE_TRIGGERS.some((t) => lower.includes(t));
-}
-
-function extractImagePrompt(text: string): string {
-  const lower = text.toLowerCase();
-  let prompt = text;
-  for (const t of IMAGE_TRIGGERS) {
-    const i = lower.indexOf(t);
-    if (i >= 0) {
-      prompt = text.slice(i + t.length).trim();
-      break;
-    }
-  }
-  if (!prompt) prompt = text;
-  return prompt.replace(/^(of|a|an|the)\s+/i, '').trim() || 'something beautiful';
-}
-
-function buildImageUrl(prompt: string): string {
-  const enhanced = prompt + ', high quality, detailed, realistic, product photography, studio lighting';
-  const encoded = encodeURIComponent(enhanced);
-  const seed = Math.floor(Math.random() * 1_000_000);
-  return `https://image.pollinations.ai/prompt/${encoded}?width=768&height=768&seed=${seed}&nologo=true&model=turbo`;
-}
-
-// For "how X is made" we derive a good photo prompt from the subject.
-function derivePhotoSubject(text: string): string {
-  // strip the trigger phrase, keep the subject
-  const lower = text.toLowerCase();
-  let subject = text;
-  for (const t of [...HOW_MADE_TRIGGERS, ...IMAGE_TRIGGERS]) {
-    const i = lower.indexOf(t);
-    if (i >= 0) {
-      subject = text.slice(0, i) + text.slice(i + t.length);
-      break;
-    }
-  }
-  subject = subject
-    .replace(/^(how|is|are|to|make|the|a|an|of|from|does|do|working|process|manufacturing|factory|production)\s+/gi, '')
-    .replace(/[?]/g, '')
-    .trim();
-  return subject || text;
-}
-
-const GREETING =
-  'नमस्कार! मी ZARA आहे — तुमचा personal AI assistant. मी तुम्हाला कशी गोष्ट बनते हे step-by-step शिकवू शकतो, त्यासोबत फोटो पण दाखवतो. उदा. "How is chocolate made?" किंवा "How mobile is made?" असे विचारा. किंवा "Make a photo of Bike" लिहा.';
-
-const FALLBACK =
-  'मला आता my AI brain पर्यंत पोहोचता येत नाही, पण मी तुम्हाला मदत करू शकतो. उदा. "How is chocolate made?" किंवा "Make a photo of Car" असे विचारा.';
-
-export async function zaraRespond(history: ChatTurn[], userText: string): Promise<ZaraReply> {
-  // Explicit image request -> generate photo, short confirm, no text API needed.
-  if (wantsImage(userText)) {
-    const prompt = extractImagePrompt(userText);
-    const url = buildImageUrl(prompt);
-    const dev = /[\u0900-\u097F]/.test(userText);
-    const confirm = dev
-      ? `ठीक आहे, मी तुमच्यासाठी ही फोटो तयार करत आहे: "${prompt}" 👇`
-      : `Sure, generating that photo for you: "${prompt}" 👇`;
-    return { text: confirm, imageUrl: url };
-  }
-
-  // "How is X made" -> ask the text API for the explanation AND generate a photo of the subject.
-  if (wantsHowMade(userText)) {
-    const subject = derivePhotoSubject(userText);
-    const messages = [
-      { role: 'system', content: SYSTEM_PROMPT },
-      ...history.slice(-8).map((t) => ({ role: t.role, content: t.content })),
-      { role: 'user', content: userText },
-    ];
-    let text = '';
-    try {
-      const res = await fetch(TEXT_API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages, model: 'openai', seed: Math.floor(Math.random() * 1_000_000), temperature: 0.7 }),
-      });
-      if (!res.ok) throw new Error(`text api ${res.status}`);
-      text = (await res.text()).trim();
-      if (!text) throw new Error('empty');
-    } catch {
-      text = FALLBACK;
-    }
-    const url = buildImageUrl(subject + ' being made, manufacturing process');
-    return { text, imageUrl: url };
-  }
-
-  // General conversation -> text API.
-  const messages = [
-    { role: 'system', content: SYSTEM_PROMPT },
-    ...history.slice(-8).map((t) => ({ role: t.role, content: t.content })),
-    { role: 'user', content: userText },
-  ];
-  try {
-    const res = await fetch(TEXT_API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, model: 'openai', seed: Math.floor(Math.random() * 1_000_000), temperature: 0.7 }),
-    });
-    if (!res.ok) throw new Error(`text api ${res.status}`);
-    const text = (await res.text()).trim();
-    if (!text) throw new Error('empty');
-    return { text };
-  } catch {
-    return { text: FALLBACK };
-  }
-}
-
-export function zaraGreeting(): string {
-  return GREETING;
-}
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZARA - JARVIS AI</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:sans-serif}
+body{background:#000;color:#fff;overflow:hidden}
+#welcome{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#001a33}
+.reactor{width:130px;height:130px;border-radius:50%;border:4px solid #00d4ff;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:bold}
+h1{margin-top:15px;color:#00d4ff;text-align:center}
+input{padding:12px;width:280px;border-radius:10px;border:1px solid #00d4ff;background:#111;color:#fff;margin:5px}
+button{padding:12px;width:280px;border-radius:10px;background:#00d4ff;font-weight:bold;margin:5px}
+#chatScreen{display:none;height:100vh;flex-direction:column}
+#top{display:flex;justify-content:space-between;padding:10px;background:#001a33}
+#msgs{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:85%;padding:10px;border-radius:12px}
+.me{align-self:flex-end;background:#00d4ff;color:#000}
+.zara{align-self:flex-start;background:#1a1a1a;border:1px solid #00d4ff}
+#bottom{display:flex;gap:5px;padding:10px;background:#111}
+#bottom input{flex:1}
+#bottom button{width:55px}
+img.gen{width:100%;border-radius:10px;margin-top:5px}
+select{background:#111;color:#fff;padding:6px}
+</style></head><body>
+<div id="welcome">
+<div class="reactor">ZARA</div>
+<h1>HELLO, I AM ZARA</h1>
+<p>JARVIS Mode - Prathmesh's AI</p>
+<input id="email" placeholder="Email - prathmesh@gmail.com">
+<input id="pass" type="password" placeholder="Password - zara123">
+<input id="key" placeholder="Key - ZARA-100">
+<button onclick="login()">LOGIN / ENTER ZARA</button>
+<p id="loginMsg"></p>
+</div>
+<div id="chatScreen">
+<div id="top"><b>ZARA - JARVIS</b><div>
+<select id="voiceSel"><option>Female</option><option>Male</option></select>
+<button style="width:auto" onclick="clearChat()">Delete</button>
+<button style="width:auto" onclick="logout()">Logout</button>
+</div></div>
+<div id="msgs"></div>
+<div id="bottom">
+<button onclick="startMic()">🎤</button>
+<input id="txt" placeholder="Bol Prathmesh...">
+<button onclick="send()">➤</button>
+<button onclick="speakLast()">🔊</button>
+</div></div>
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZARA - JARVIS AI</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:sans-serif}
+body{background:#000;color:#fff;overflow:hidden}
+#welcome{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#001a33}
+.reactor{width:130px;height:130px;border-radius:50%;border:4px solid #00d4ff;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:bold}
+h1{margin-top:15px;color:#00d4ff;text-align:center}
+input{padding:12px;width:280px;border-radius:10px;border:1px solid #00d4ff;background:#111;color:#fff;margin:5px}
+button{padding:12px;width:280px;border-radius:10px;background:#00d4ff;font-weight:bold;margin:5px}
+#chatScreen{display:none;height:100vh;flex-direction:column}
+#top{display:flex;justify-content:space-between;padding:10px;background:#001a33}
+#msgs{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:85%;padding:10px;border-radius:12px}
+.me{align-self:flex-end;background:#00d4ff;color:#000}
+.zara{align-self:flex-start;background:#1a1a1a;border:1px solid #00d4ff}
+#bottom{display:flex;gap:5px;padding:10px;background:#111}
+#bottom input{flex:1}
+#bottom button{width:55px}
+img.gen{width:100%;border-radius:10px;margin-top:5px}
+select{background:#111;color:#fff;padding:6px}
+</style></head><body>
+<div id="welcome">
+<div class="reactor">ZARA</div>
+<h1>HELLO, I AM ZARA</h1>
+<p>JARVIS Mode - Prathmesh's AI</p>
+<input id="email" placeholder="Email - prathmesh@gmail.com">
+<input id="pass" type="password" placeholder="Password - zara123">
+<input id="key" placeholder="Key - ZARA-100">
+<button onclick="login()">LOGIN / ENTER ZARA</button>
+<p id="loginMsg"></p>
+</div>
+<div id="chatScreen">
+<div id="top"><b>ZARA - JARVIS</b><div>
+<select id="voiceSel"><option>Female</option><option>Male</option></select>
+<button style="width:auto" onclick="clearChat()">Delete</button>
+<button style="width:auto" onclick="logout()">Logout</button>
+</div></div>
+<div id="msgs"></div>
+<div id="bottom">
+<button onclick="startMic()">🎤</button>
+<input id="txt" placeholder="Bol Prathmesh...">
+<button onclick="send()">➤</button>
+<button onclick="speakLast()">🔊</button>
+</div></div>
+<script>
